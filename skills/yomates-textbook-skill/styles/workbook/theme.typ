@@ -19,7 +19,8 @@
 
 // ---------- 상태 ----------
 #let tight = state("tight", false)     // 묶음이 한 쪽을 넘을 때 build.py가 켬: 안쪽 여백·답칸을 줄임
-#let squeeze = state("squeeze", false) // 쪽 끝 빈자리를 메울 때 build.py가 켬: 묶음 앞 간격을 줄임
+#let squeeze = state("squeeze", false)
+#let roomy = state("roomy", 0)   // 쪽이 반 넘게 빌 때 build.py가 켬: 그 쪽 문항 답칸·간격을 키워 채움(1~3단계) // 쪽 끝 빈자리를 메울 때 build.py가 켬: 묶음 앞 간격을 줄임
 #let ucol = state("ucol", accent)
 #let uname = state("uname", "")
 #let uno = state("uno", "")
@@ -91,39 +92,72 @@
   }))
 ]
 
-// ---------- 이 책의 구성 ----------
-#let howto(title: "", steps: (), note: "") = page[
-  #nohead
-  #text(font: sans, weight: "extrabold", size: 24pt, title)
-  #v(16pt)
-  #grid(columns: (1fr, 1fr, 1fr), column-gutter: 10pt, row-gutter: 10pt,
-    ..steps.enumerate().map(((i, s)) => block(width: 100%, height: 42mm, fill: tint, inset: 12pt, radius: 3pt, {
-      text(font: sans, weight: "extrabold", size: 30pt, fill: palette.at(calc.rem(i, 4)), str(i + 1))
-      v(6pt)
+// ---------- 앞부속: 이 책의 구성 + 목차 ----------
+// 규칙: 절반 넘게 빈 앞부속 쪽을 남기지 않는다.
+//  - build.py가 목차 줄 수(n)를 세어 mode를 정한다: "one"이면 한 쪽에 구성(위)+목차(아래), "two"면 두 쪽.
+//  - 목차 줄 높이(rowh)와 구성 칸 높이(boxh)는 build.py가 쪽 높이에 맞춰 계산해 넘긴다.
+#let howto-body(title, steps, note, boxh) = {
+  text(font: sans, weight: "extrabold", size: 24pt, title)
+  v(14pt)
+  grid(columns: (1fr, 1fr, 1fr), column-gutter: 10pt, row-gutter: 10pt,
+    ..steps.enumerate().map(((i, s)) => block(width: 100%, height: boxh, fill: tint, inset: 12pt, radius: 3pt, {
+      text(font: sans, weight: "extrabold", size: 26pt, fill: palette.at(calc.rem(i, 4)), str(i + 1))
+      v(4pt)
       set par(justify: false)
       text(weight: "bold", size: 11pt, s)
     })))
-  #v(14pt)
-  #if note != "" { block(width: 100%, stroke: (left: 2pt + accent), inset: (x: 12pt, y: 8pt), text(size: 10.5pt, note)) }
-]
-
-// ---------- 자동 목차 (book 스킬 toc-page 구조) ----------
-#let toc() = page[
-  #nohead
-  #text(font: sans, weight: "extrabold", size: 30pt, "목차")
-  #v(18pt)
-  #context {
+  if note != "" { v(12pt); block(width: 100%, stroke: (left: 2pt + accent), inset: (x: 12pt, y: 8pt), text(size: 10.5pt, note)) }
+}
+#let toc-body(rowh, big) = {
+  text(font: sans, weight: "extrabold", size: if big { 30pt } else { 24pt }, "목차")
+  v(12pt)
+  context {
+    let fs1 = if rowh > 12mm { 16pt } else { 14pt }
+    let fs2 = if rowh > 11mm { 13pt } else { 11pt }
     for h in query(heading) {
       let pg = h.location().page()
       if h.level == 1 {
-        v(14pt)
-        block(width: 100%, fill: tint, inset: (x: 10pt, y: 8pt), grid(columns: (1fr, auto), text(font: sans, weight: "extrabold", size: 14pt, h.body), text(font: sans, weight: "bold", str(pg))))
+        v(6pt)
+        block(width: 100%, height: rowh, fill: tint, inset: (x: 10pt), align(horizon, grid(columns: (1fr, auto), text(font: sans, weight: "extrabold", size: fs1, h.body), text(font: sans, weight: "bold", size: fs1, str(pg)))))
       } else {
-        block(above: 0pt, below: 0pt, inset: (x: 10pt, y: 7pt), stroke: (bottom: 0.4pt + hair), grid(columns: (1fr, auto), text(size: 11pt, h.body), text(fill: mut, size: 10pt, str(pg))))
+        block(above: 0pt, below: 0pt, width: 100%, height: rowh, inset: (x: 10pt), stroke: (bottom: 0.4pt + hair), align(horizon, grid(columns: (1fr, auto), text(size: fs2, h.body), text(fill: mut, size: fs2 - 1pt, str(pg)))))
       }
     }
   }
-]
+}
+#let FRONT-W = 210mm - 38mm
+#let FRONT-H = 297mm - 44mm - 2mm
+// 실제 높이를 재서 정한다: 구성 안내 아래 남는 높이로 목차 줄이 7mm 이상 나오면 한 쪽, 아니면 두 쪽(각 쪽을 채우는 높이로)
+#let front-plan(title, steps, note, scale) = {
+  let hs = query(heading)
+  let n = calc.max(hs.len(), 1)
+  let n1 = hs.filter(h => h.level == 1).len()
+  let fixed = 24pt * 1.4 + 12pt + n1 * 6pt + 8pt
+  let hb = if steps.len() > 0 { measure(block(width: FRONT-W, howto-body(title, steps, note, 30mm))).height + 16pt } else { 0pt }
+  let one = calc.min(14mm, (FRONT-H - hb - fixed) / n) * scale
+  if steps.len() == 0 or one >= 7mm { (mode: "one", rowh: calc.min(one, 14mm)) }
+  else {
+    let rows = calc.ceil(steps.len() / 3)
+    let rest = measure(block(width: FRONT-W, howto-body(title, steps, note, 0mm))).height
+    (mode: "two", rowh: calc.min(16mm, (FRONT-H - (30pt * 1.4 + 12pt + n1 * 6pt + 8pt)) / n * scale), boxh: calc.min(80mm, (FRONT-H - rest - 10pt) / rows - 10pt))
+  }
+}
+#let front(title: "", steps: (), note: "", scale: 1.0) = {
+  page[#nohead #context {
+    let pl = front-plan(title, steps, note, scale)
+    if pl.mode == "one" {
+      if steps.len() > 0 { howto-body(title, steps, note, 30mm); v(16pt) }
+      toc-body(pl.rowh, false)
+    } else { howto-body(title, steps, note, pl.boxh) }
+  }]
+  context {
+    let pl = front-plan(title, steps, note, scale)
+    if pl.mode == "two" { page[#nohead #toc-body(pl.rowh, true)] }
+  }
+}
+// 예전 이름도 그대로 쓸 수 있게 둠
+#let howto(title: "", steps: (), note: "") = page[#nohead #howto-body(title, steps, note, 42mm)]
+#let toc() = page[#nohead #toc-body(9mm, true)]
 
 // ---------- 단원 속표지 (book 스킬 chapter-divider 구조) ----------
 #let unit(n: "", title: "", desc: [], nav: ()) = {
@@ -179,7 +213,7 @@
   grid(columns: (22pt, 1fr, auto), column-gutter: 6pt, align: horizon,
     context text(font: sans, weight: "extrabold", size: 12pt, fill: ucol.get(), n), t,
     box(fill: white, inset: (x: 8pt, y: 4pt), radius: 2pt, text(font: sans, weight: "bold", size: 11.5pt, fill: accent, "( O / X )"))))
-#let q(n, step: none, body, label: "", choices: (), ans: false) = context block(width: 100%, breakable: false, above: if squeeze.get() { 9pt } else { 16pt }, below: 6pt, {
+#let q(n, step: none, body, label: "", choices: (), ans: false) = context block(width: 100%, breakable: false, above: if squeeze.get() { 9pt } else { 16pt + roomy.get() * 8pt }, below: 6pt, {
   let c = ucol.get()
   block(below: 6pt, grid(columns: (28pt, 1fr), column-gutter: 4pt,
     box(width: 24pt, height: 22pt, stroke: 1.2pt + c, radius: 3pt, align(center + horizon, text(font: sans, weight: "extrabold", size: 11pt, fill: c, n))),
@@ -188,7 +222,10 @@
       text(weight: "bold", body); h(5pt); tag(label)
     }))
   if choices.len() > 0 { pad(left: 32pt, grid(columns: (1fr, 1fr), column-gutter: 12pt, row-gutter: 7pt, ..choices)) }
-  if ans { v(6pt); pad(left: 32pt, block(width: 100%, stroke: 0.6pt + hair, radius: 3pt, inset: (x: 10pt, y: 10pt), text(font: sans, weight: "bold", fill: mut, "답"))) }
+  let rm = roomy.get()
+  if choices.len() > 0 and rm > 0 { v(rm * 4pt) }
+  if ans and rm > 0 { v(6pt); pad(left: 32pt, { text(font: sans, weight: "bold", size: 9pt, fill: mut, "답"); v(2pt); dots(if rm == 1 { 18mm } else if rm == 2 { 30mm } else { 48mm }) }) }
+  else if ans { v(6pt); pad(left: 32pt, block(width: 100%, stroke: 0.6pt + hair, radius: 3pt, inset: (x: 10pt, y: 10pt), text(font: sans, weight: "bold", fill: mut, "답"))) }
   if label.contains("서술") {
     let s3 = step != none and step.contains("3")
     let s1 = step != none and step.contains("1")

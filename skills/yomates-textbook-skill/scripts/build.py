@@ -101,16 +101,22 @@ def make_groups(B):
     return out
 
 
+FRONT_SCALE = [1.0]
+
+
+def front_code(meta, groups):
+    """앞부속(구성 안내 + 목차). 한 쪽에 합칠지, 두 쪽으로 채울지는 theme.typ front()가 실제 높이를 재서 정한다."""
+    h = meta.get('howto') or {}
+    return (f"#front(title: {S(h.get('title',''))}, steps: {A([S(x) for x in h.get('steps', [])])}, "
+            f"note: {S(h.get('note',''))}, scale: {FRONT_SCALE[0]:.3f})")
+
+
 def render(meta, groups, fix):
     o = [f'#import "theme.typ": *', '#show: textbook']
     o.append(f"#cover(t1: {S(meta.get('t1',''))}, t2: {S(meta.get('t2',''))}, sub: {S(meta.get('sub',''))}, "
              f"kicker: {S(meta.get('kicker',''))}, fields: {A([S(x) for x in meta.get('fields', [])])}, guide: {A([S(x) for x in meta.get('guide', [])])}, "
              f"credit: {S(meta['credit']) if meta.get('credit') else 'none'})")
-    if meta.get('howto'):
-        h = meta['howto']
-        o.append(f"#howto(title: {S(h.get('title',''))}, steps: {A([S(x) for x in h.get('steps', [])])}, note: {S(h.get('note',''))})")
-    if meta.get('toc', True):
-        o.append('#toc()')
+    o.append(front_code(meta, groups))
     for gi, (kind, blocks) in enumerate(groups):
         gid = f'g{gi}'
         if kind is None:
@@ -133,6 +139,7 @@ def wrap(gid, codes, f):
     pre, post = [], []
     if f.get('tight'): pre.append('#tight.update(true)'); post.insert(0, '#tight.update(false)')
     if f.get('squeeze'): pre.append('#squeeze.update(true)'); post.insert(0, '#squeeze.update(false)')
+    if f.get('roomy'): pre.append(f"#roomy.update({f['roomy']})"); post.insert(0, '#roomy.update(0)')
     body = f'#block(breakable: false, width: 100%)[\n#metadata("{gid}") <gs>\n' + '\n'.join(codes) + f'\n#metadata("{gid}") <ge>\n]'
     return pre + [body] + post
 
@@ -186,7 +193,7 @@ def main():
         if not prev: continue
         gap = BOTTOM - max(m[4] for m in prev)
         h = ye - y
-        if gap < 60 or h > gap + 70:
+        if gap < 60 or h > gap + 110:
             continue
         saved = json.dumps(fix)
         for m in prev:
@@ -203,10 +210,45 @@ def main():
             fix.clear(); fix.update(json.loads(saved)); M = build()
     M = build()
     pdf = os.path.join(a.out, a.name + '.pdf')
-    r = subprocess.run(['typst', 'compile', typ, pdf], capture_output=True, text=True)
-    if r.returncode: sys.exit(r.stderr[:2000])
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import check_layout
+    # 3) 절반 넘게 빈 앞부속 쪽은 남기지 않는다: 검사해서 앞부속이 걸리면 칸·줄 높이를 키워 다시 짠다
+    for rnd in range(5):
+        r = subprocess.run(['typst', 'compile', typ, pdf], capture_output=True, text=True)
+        if r.returncode: sys.exit(r.stderr[:2000])
+        half = check_layout.main(pdf, None, quiet=True)['half_empty_pages']
+        if not half['front']:
+            break
+        FRONT_SCALE[0] *= 0.9
+        log.append(f'앞부속 {half["front"]}쪽이 반 넘게 빔(목차가 넘친 것): 목차 줄 높이 x{FRONT_SCALE[0]:.2f}로 다시 짬')
+        M = build()
+    else:
+        log.append('앞부속 빈 쪽을 못 메움: book.json 구성 안내를 늘리거나 toc를 확인')
+    # 4) 본문 묶음이 통째로 넘어가 반 넘게 빈 쪽: 앞 간격 당기기(2)로도 안 되면 그 쪽 문항의 답칸·간격을 키워 채운다
+    def compile_check():
+        r = subprocess.run(['typst', 'compile', typ, pdf], capture_output=True, text=True)
+        if r.returncode: sys.exit(r.stderr[:2000])
+        return check_layout.main(pdf, None, quiet=True)['half_empty_pages']
+    for pg in list(half['body']):
+        on = sorted({m[0].split('s')[0] for m in M if m[1] == pg})
+        if not on: continue
+        for lvl in (1, 2, 3):
+            saved = json.dumps(fix)
+            for g in on: fix.setdefault(g, {})['roomy'] = lvl
+            M2 = build()
+            cut2 = [m for m in M2 if m[3] != m[1] or m[4] > BOTTOM + 1]
+            moved = any(m[1] != pg for m in M2 if m[0] in on)
+            h2 = compile_check()
+            if not cut2 and not moved and pg not in h2['body'] and not h2['front'] and len(h2['body']) < len(half['body']):
+                log.append(f'{pg}쪽: 다음 묶음이 못 올라와 그 쪽 답칸·간격을 {lvl}단계 키워 채움')
+                M, half = M2, h2
+                break
+            fix.clear(); fix.update(json.loads(saved)); M = build(); compile_check()
+    half = compile_check()
+    if half['body']:
+        log.append(f'본문 묶음이 통째로 넘어가 반 넘게 빈 쪽 {half["body"]}: 앞 간격 당기기로도 못 올림(묶음이 앞 쪽 빈자리보다 큼)')
     cut = [g for g, p, y, pe, ye in M if pe != p or ye > BOTTOM + 1]
-    json.dump(dict(groups=len(M), cut=cut, fix=fix, log=log, dropped_duplicate_passages=DROPPED), open(os.path.join(a.out, 'build-report.json'), 'w'), ensure_ascii=False, indent=1)
+    json.dump(dict(groups=len(M), cut=cut, fix=fix, log=log, half_empty_pages=half, dropped_duplicate_passages=DROPPED), open(os.path.join(a.out, 'build-report.json'), 'w'), ensure_ascii=False, indent=1)
     print('\n'.join(log))
     if DROPPED: print(f'서술형 묶음에서 겹친 지문 {len(DROPPED)}개는 맨 앞에 한 번만 실음(build-report.json에 기록)')
     print(f'묶음 {len(M)}개, 잘린 묶음 {len(cut)}개 {cut} -> {pdf}')
