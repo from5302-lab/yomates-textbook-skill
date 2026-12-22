@@ -1,0 +1,25 @@
+{
+ "kicker": "MATH 5-1  WORKBOOK",
+ "t1": "수학 5-1",
+ "t2": "개념 + 문제",
+ "sub": "개념 정리 · OX · 소단원 문제 · 서술형 3단계",
+ "fields": [
+  "이름:",
+  "시작한 날:"
+ ],
+ "guide": [
+  "개념 정리를 먼저 읽고 문제를 풉니다.",
+  "서술형은 STEP 1부터 차례로 씁니다."
+ ],
+ "howto": {
+  "title": "이 책은 이렇게 구성되어 있어요",
+  "steps": [
+   "개념 정리 읽기",
+   "OX로 확인하기",
+   "소단원 문제 풀기",
+   "서술형 STEP 1~3"
+  ],
+  "note": "정답과 해설은 따로 있습니다."
+ },
+ "credit": "workbook · 교재 조판 스킬 · 설치: npx skills add from5302-lab/yomates-textbook-skill"
+}
