@@ -75,7 +75,7 @@
   #v(14mm)
   #if kicker != "" { text(font: sans, weight: "bold", size: 10pt, tracking: 2pt, fill: rgb("#B9B9C2"), kicker) }
   #v(6mm)
-  #text(font: sans, weight: "extrabold", size: 52pt, t1)
+  #text(font: sans, weight: "extrabold", size: if t1.clusters().len() > 8 { 38pt } else { 52pt }, t1)
   #v(4pt)
   #text(font: sans, weight: "bold", size: 27pt, t2)
   #v(12pt)
@@ -210,3 +210,26 @@
     for it in items { block(breakable: false, above: 6pt, below: 10pt, { text(weight: "bold", it); v(5pt); dots(30mm) }) }
   })
 })
+
+// ---------- 영어 교재용 블록 ----------
+// 대화문: 화자 + 영어 줄, 그 아래 회색 해석
+#let dialog(t, lines) = context block(width: 100%, breakable: false, above: 14pt, below: 10pt, stroke: 0.8pt + ucol.get().lighten(40%), radius: 3pt, inset: (x: 14pt, y: 11pt), {
+  box(fill: ucol.get().lighten(85%), inset: (x: 6pt, y: 3pt), radius: 2pt, text(font: sans, weight: "bold", size: 9.5pt, fill: ucol.get().darken(20%), t))
+  v(6pt)
+  for (sp, en, ko) in lines {
+    block(above: 7pt, below: 0pt, grid(columns: (58pt, 1fr), column-gutter: 6pt,
+      text(font: sans, weight: "bold", size: 10pt, fill: ucol.get().darken(10%), sp),
+      { text(size: 10.5pt, en); linebreak(); text(size: 9.5pt, fill: mut, ko) }))
+  }
+})
+// 문장 분석: 번호 · (화자) · 원문 / 해석 / 구문 포인트
+#let sent(n, sp, en, ko, pt) = context block(width: 100%, breakable: false, above: 0pt, below: 0pt, inset: (y: 7pt), stroke: (bottom: 0.4pt + hair),
+  grid(columns: (24pt, 1fr), column-gutter: 6pt,
+    box(width: 22pt, height: 18pt, fill: ucol.get().lighten(85%), radius: 3pt, align(center + horizon, text(font: sans, weight: "extrabold", size: 9.5pt, fill: ucol.get().darken(20%), n))),
+    {
+      if sp != "" { text(font: sans, weight: "bold", size: 9.5pt, fill: ucol.get().darken(10%), sp); h(4pt) }
+      text(weight: "bold", size: 10.5pt, en)
+      linebreak()
+      text(size: 10pt, fill: ink.lighten(15%), ko)
+      if pt != "" { linebreak(); box(fill: tint, inset: (x: 5pt, y: 2pt), radius: 2pt, text(size: 9pt, fill: mut, pt)) }
+    }))

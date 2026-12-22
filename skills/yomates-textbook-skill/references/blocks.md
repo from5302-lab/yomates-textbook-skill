@@ -20,6 +20,8 @@ blocks.json은 블록의 목록이다. 책에 나오는 순서 그대로 둔다.
 | q | 문항 | n, step(없으면 null, "STEP 1 기초"처럼), r(runs), label(객관식·단답형·서술형), choices(보기 목록), ans(답 칸 여부) |
 | passage | 지문 | t("갈래 \| 제목"), ps(문단 runs 목록, 연 바꿈은 "STANZA") |
 | act | 작품 연결 활동 | t(머리띠 글), items(문항 목록) |
+| dialog | 영어 대화문(해석 붙음) | t(제목), lines([화자, 영어, 해석] 목록) |
+| sent | 본문 문장 분석 | n(번호), sp(화자, 없으면 ""), en(원문), ko(해석), pt(구문 포인트, 없으면 "") |
 
 ## 묶음 규칙(build.py make_groups)
 - sec 다음에 ox가 오면: sec + ox 전부

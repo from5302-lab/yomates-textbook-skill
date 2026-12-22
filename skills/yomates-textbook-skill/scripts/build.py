@@ -54,6 +54,10 @@ def code(b):
     if k == 'q':
         return (f"#q({S(b['n'])}, step: {S(b['step']) if b.get('step') else 'none'}, {R(b['r'])}, "
                 f"label: {S(b.get('label', ''))}, choices: {A([S(c) for c in b.get('choices', [])])}, ans: {'true' if b.get('ans') else 'false'})")
+    if k == 'dialog':
+        return f"#dialog({S(b['t'])}, {A([A([S(x) for x in l]) for l in b['lines']])})"
+    if k == 'sent':
+        return f"#sent({S(b['n'])}, {S(b.get('sp', ''))}, {S(b['en'])}, {S(b['ko'])}, {S(b.get('pt', ''))})"
     raise SystemExit(f'모르는 블록 종류: {k}')
 
 

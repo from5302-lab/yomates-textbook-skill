@@ -33,6 +33,8 @@ def pieces(B):
         elif k == "passage":
             out.append(b["t"].split(" | ", 1)[1]); out += [rt(p) for p in b["ps"] if p != "STANZA"]
         elif k == "q": out += [rt(b["r"])] + b.get("choices", [])
+        elif k == "dialog": out += [b["t"]] + [x for l in b["lines"] for x in l]
+        elif k == "sent": out += [b["n"], b.get("sp", ""), b["en"], b["ko"], b.get("pt", "")]
     return [p for p in out if norm(p)]
 
 
